@@ -152,3 +152,31 @@ func TestDefManager(t *testing.T) {
 	num = cache.UnregisterAll()
 	is.Gte(num, 1)
 }
+
+func TestMemoryCache_clearThenSet(t *testing.T) {
+	is := assert.New(t)
+	c := cache.NewMemoryCache()
+
+	is.NoError(c.Set("k1", "v1", cache.Seconds3))
+	is.NoError(c.Clear())
+	is.Equal(0, c.Count())
+
+	// cache must stay usable after Clear (previously panicked: nil map)
+	is.NoError(c.Set("k2", "v2", cache.Seconds3))
+	is.True(c.Has("k2"))
+	is.Equal("v2", c.Get("k2"))
+	is.Equal(1, c.Count())
+}
+
+func TestFileCache_clearThenSet(t *testing.T) {
+	is := assert.New(t)
+	c := cache.NewFileCache(t.TempDir())
+
+	is.NoError(c.Set("ck1", "cv1", cache.Seconds3))
+	is.NoError(c.Clear())
+
+	// cache must stay usable after Clear (previously panicked: nil map)
+	is.NoError(c.Set("ck2", "cv2", cache.Seconds3))
+	is.True(c.Has("ck2"))
+	is.Equal("cv2", c.Get("ck2"))
+}
