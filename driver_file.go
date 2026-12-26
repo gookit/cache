@@ -61,10 +61,7 @@ func (c *FileCache) Get(key string) any {
 
 func (c *FileCache) get(key string) any {
 	// read cache from memory
-	c.lock.RLock()
-	val := c.MemoryCache.get(key)
-	c.lock.RUnlock()
-	if val != nil {
+	if val := c.MemoryCache.Get(key); val != nil {
 		return val
 	}
 
@@ -83,7 +80,7 @@ func (c *FileCache) get(key string) any {
 
 	// check expired
 	if item.Expired() {
-		c.SetLastErr(c.del(key))
+		c.SetLastErr(c.Del(key))
 		return nil
 	}
 
@@ -154,9 +151,6 @@ func (c *FileCache) del(key string) error {
 
 // GetMulti values by multi key
 func (c *FileCache) GetMulti(keys []string) map[string]any {
-	c.lock.RLock()
-	defer c.lock.RUnlock()
-
 	data := make(map[string]any, len(keys))
 	for _, key := range keys {
 		data[key] = c.get(key)

@@ -1,6 +1,8 @@
 package cache_test
 
 import (
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -151,4 +153,46 @@ func TestDefManager(t *testing.T) {
 
 	num = cache.UnregisterAll()
 	is.Gte(num, 1)
+}
+
+// run with -race, or watch for "fatal error: concurrent map writes"
+func TestMemoryCache_concurrentGetExpired(t *testing.T) {
+	c := cache.NewMemoryCache()
+	const n = 1000
+	for i := 0; i < n; i++ {
+		assert.NoErr(t, c.Set(strconv.Itoa(i), i, time.Nanosecond))
+	}
+	time.Sleep(2100 * time.Millisecond) // the expiry time has a resolution of one second
+
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < n; i++ {
+				_ = c.Get(strconv.Itoa(i))
+				_ = c.Has(strconv.Itoa(i))
+			}
+			_ = c.GetMulti([]string{"1", "2"})
+		}()
+	}
+	wg.Wait()
+	assert.Eq(t, 0, c.Count())
+}
+
+func TestFileCache_getMultiFromFile(t *testing.T) {
+	dir := t.TempDir()
+	assert.NoErr(t, cache.NewFileCache(dir).Set("k1", "v1", cache.Seconds3))
+
+	// a new instance has nothing in memory, it reads the file
+	done := make(chan map[string]any, 1)
+	go func() { done <- cache.NewFileCache(dir).GetMulti([]string{"k1", "k2"}) }()
+
+	select {
+	case data := <-done:
+		assert.Eq(t, "v1", data["k1"])
+		assert.Nil(t, data["k2"])
+	case <-time.After(5 * time.Second):
+		t.Fatal("GetMulti() does not return")
+	}
 }

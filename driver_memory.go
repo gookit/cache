@@ -37,20 +37,30 @@ func NewMemoryCache() *MemoryCache {
 
 // Has cache key
 func (c *MemoryCache) Has(key string) bool {
-	c.lock.RLock()
-	defer c.lock.RUnlock()
-
-	return c.get(key) != nil
+	return c.Get(key) != nil
 }
 
 // Get cache value by key
 func (c *MemoryCache) Get(key string) any {
 	c.lock.RLock()
-	defer c.lock.RUnlock()
+	item, ok := c.caches[key]
+	c.lock.RUnlock()
+
+	if !ok {
+		return nil
+	}
+	if !item.Expired() {
+		return item.Val
+	}
+
+	// remove the expired item, this needs the write lock.
+	c.lock.Lock()
+	defer c.lock.Unlock()
 
 	return c.get(key)
 }
 
+// get value by key and remove an expired item. The caller must hold the write lock.
 func (c *MemoryCache) get(key string) any {
 	if item, ok := c.caches[key]; ok {
 		// check expire time. if has been expired, remove it.
@@ -101,14 +111,11 @@ func (c *MemoryCache) del(key string) error {
 
 // GetMulti values by multi key
 func (c *MemoryCache) GetMulti(keys []string) map[string]any {
-	c.lock.RLock()
-
 	data := make(map[string]any, len(keys))
 	for _, key := range keys {
-		data[key] = c.get(key)
+		data[key] = c.Get(key)
 	}
 
-	c.lock.RUnlock()
 	return data
 }
 
