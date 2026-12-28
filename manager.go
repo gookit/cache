@@ -1,6 +1,9 @@
 package cache
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // default supported cache driver name
 const (
@@ -104,20 +107,27 @@ func (m *Manager) DefName() string {
 	return m.defName
 }
 
-// Close all drivers
-func (m *Manager) Close() (err error) {
-	for _, cache := range m.drivers {
-		err = cache.Close()
-	}
-	return err
+// Close closes all drivers and returns any errors encountered.
+func (m *Manager) Close() error {
+	return m.forEachDriver(Cache.Close)
 }
 
-// ClearAll all drivers caches
-func (m *Manager) ClearAll() (err error) {
-	for _, cache := range m.drivers {
-		err = cache.Clear()
+// ClearAll clears all drivers and returns any errors encountered.
+func (m *Manager) ClearAll() error {
+	return m.forEachDriver(Cache.Clear)
+}
+
+func (m *Manager) forEachDriver(fn func(Cache) error) error {
+	var errs []error
+	for _, driver := range m.drivers {
+		if err := fn(driver); err != nil {
+			errs = append(errs, err)
+		}
 	}
-	return err
+	if len(errs) == 1 {
+		return errs[0]
+	}
+	return errors.Join(errs...)
 }
 
 // UnregisterAll cache drivers
